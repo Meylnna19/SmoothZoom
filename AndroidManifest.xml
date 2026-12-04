@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.smoothzoom"
+    android:versionCode="12"
+    android:versionName="1.11">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+
+    <!-- v1.11: the settings are shared with the camera process as a JSON
+         file on shared storage (/sdcard/SmoothZoom/settings.json) — the
+         ContentProvider never resolved on this ROM. Writing there needs
+         all-files access on Android 11+ (granted in system settings);
+         the legacy storage permissions cover Android 10 and below. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!-- LSPosed module metadata (legacy readers) -->
+    <meta-data android:name="xposedmodule" android:value="true" />
+    <meta-data android:name="xposeddescription"
+        android:value="Smooth animated zoom pill transitions (0.6x &lt;-&gt; 1x) in the stock camera app - Photo and Video. Speed + curve adjustable in the SmoothZoom settings. Also enables EIS for 1080p 60fps video (wide lens only, toggle in settings). At 1080p 60fps video, switching to the ultrawide is blocked (it maxes out at 1080p 30fps)." />
+    <meta-data android:name="xposedminversion" android:value="102" />
+    <!-- LSPosed opens this Activity from the module's settings button. -->
+    <meta-data android:name="xposedsettings" android:value=".SettingsActivity" />
+    <!-- Default scope (modern loader actually reads META-INF/xposed/scope.list). -->
+    <meta-data android:name="xposedscope" android:value="com.android.camera" />
+
+    <application android:label="SmoothZoom"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="true">
+        <!-- Module entry: com.smoothzoom.Hook (modern libxposed API),
+             registered via META-INF/xposed/java_init.list. -->
+
+        <!-- Settings screen: opens from the app drawer (SmoothZoom) and
+             from LSPosed's module settings button. Translucent so the
+             dark rounded panel floats over whatever is behind it. -->
+        <activity android:name=".SettingsActivity"
+            android:label="SmoothZoom"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Settings provider (fallback only since v1.11): the hook
+             reads the settings from a shared JSON file instead — the
+             provider never resolved from the camera process on this
+             ROM ("Failed to find provider"). Kept in case a future
+             ROM resolves it. -->
+        <provider android:name=".SettingsProvider"
+            android:authorities="com.smoothzoom.settings"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+    </application>
+</manifest>

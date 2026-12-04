@@ -1,0 +1,5 @@
+minApiVersion=102
+targetApiVersion=102
+staticScope=true
+author=sukiAI & iNayy
+description=Smooth animated zoom pill transitions (0.6x <-> 1x) in the stock camera app - Photo and Video. Speed + curve adjustable in the SmoothZoom settings. Also enables EIS for 1080p 60fps video (wide lens only, toggle in settings). At 1080p 60fps video, switching to the ultrawide is blocked (it maxes out at 1080p 30fps). By sukiAI & iNayy
