@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.smoothzoom"
-    android:versionCode="12"
-    android:versionName="1.11">
+    android:versionCode="13"
+    android:versionName="1.12">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
@@ -20,7 +20,7 @@
     <!-- LSPosed module metadata (legacy readers) -->
     <meta-data android:name="xposedmodule" android:value="true" />
     <meta-data android:name="xposeddescription"
-        android:value="Smooth animated zoom pill transitions (0.6x &lt;-&gt; 1x) in the stock camera app - Photo and Video. Speed + curve adjustable in the SmoothZoom settings. Also enables EIS for 1080p 60fps video (wide lens only, toggle in settings). At 1080p 60fps video, switching to the ultrawide is blocked (it maxes out at 1080p 30fps)." />
+        android:value="Smooth animated zoom pill transitions (0.6x &lt;-&gt; 1x) in the stock camera app - Photo and Video. Speed + curve adjustable in the SmoothZoom settings. Also enables EIS for 1080p 60fps video (wide lens only, toggle in settings). At 1080p 60fps video, switching to the ultrawide is blocked (it maxes out at 1080p 30fps). v1.12 adds an EXPERIMENTAL ShootSteady 60fps toggle (may not work - the HAL may not support 60fps in the ShootSteady crop mode)." />
     <meta-data android:name="xposedminversion" android:value="102" />
     <!-- LSPosed opens this Activity from the module's settings button. -->
     <meta-data android:name="xposedsettings" android:value=".SettingsActivity" />

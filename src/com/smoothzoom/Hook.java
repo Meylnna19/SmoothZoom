@@ -88,6 +88,27 @@ import java.util.Locale;
  *    target while recording — a module restart mid-recording would
  *    break the recording).
  *
+ * v1.12 (EXPERIMENTAL — ShootSteady 60fps): ShootSteady is "super_eis"
+ *    internally (com.android.camera.data.data.f0.P(mode) is true when it
+ *    is on). Enabling it ALWAYS drops the video to 30fps: c1.v0.p()
+ *    (the video-profile builder) hard-codes the ShootSteady profile's
+ *    fps range to 30-30 (f905e=30 min, f904d=30 max on the c1.s2$a
+ *    QualityLimit). This is an APP gate, not hardware — the same kind
+ *    of gate v1.6 bypassed for EIS 1080p60. The new hook (hookV0P,
+ *    after-hook on c1.v0.p) widens ONLY the max fps to 60 when the
+ *    toggle is on AND f0.P(mode) confirms ShootSteady is on for this
+ *    mode AND the profile was actually pinned to 30 — the range
+ *    becomes 30-60 and the user's selected 60fps is permitted. Min
+ *    fps stays 30 (never pinned 60-60). Whether the HAL accepts 60fps
+ *    in the ShootSteady crop mode (quality 1792/1536) is UNTESTED —
+ *    it may work, fall back to 30, or fail; the toggle defaults OFF
+ *    and the hook fails soft (never crashes the camera). Field-name
+ *    robustness (v1.10/v1.11 lesson): if the decompiled field names
+ *    f904d/f905e do not exist on-device, the hook falls back to
+ *    scanning the QualityLimit's declared int fields and widening the
+ *    first 30-valued one (declaration order puts max fps before min
+ *    fps), gated on the super-EIS size shape (1536/1792).
+ *
  * v1.11 (from the on-device SmoothZoom.log — the ground truth):
  *  - Settings NEVER reached the camera: the log shows "Failed to find
  *    provider com.smoothzoom.settings for user 0" 631x — the
@@ -221,7 +242,13 @@ public class Hook extends XposedModule {
 
     /** CamcorderProfile.QUALITY_1080P (v1.6 EIS hooks). */
     private static final int QUALITY_1080P = 6;
+    private static final int FPS_30 = 30;
     private static final int FPS_60 = 60;
+    /** ShootSteady 60fps (v1.12): video-profile builder + QualityLimit
+     *  + super-EIS state check. */
+    private static final String V0_CLASS = "c1.v0";
+    private static final String S2A_CLASS = "c1.s2$a";
+    private static final String F0_CLASS = "com.android.camera.data.data.f0";
     private static final String D_CLASS = "ba.d";
     private static final String C_CLASS = "ba.c";
     /** Capture-request builder (v1.10 EIS timing): ba.z.q() applies the
@@ -483,6 +510,9 @@ public class Hook extends XposedModule {
     private static volatile float sY2 = SettingsStore.DEFAULT_CURVE[3];
     private static volatile boolean sEisEnabled =
             SettingsStore.DEFAULT_EIS_ENABLED;
+    /** ShootSteady 60fps toggle (v1.12, experimental): default OFF. */
+    private static volatile boolean sShootSteady60 =
+            SettingsStore.DEFAULT_SHOOTSTEADY60;
     /** UI language for hook toasts (v1.8): "id" (default) or "en". */
     private static volatile String sLanguage = SettingsStore.DEFAULT_LANGUAGE;
     /** Custom Leica watermark (v1.10): toggle + free-text device name. */
@@ -729,6 +759,7 @@ public class Hook extends XposedModule {
         }
         boolean changed = s.version != sSettingsVersion
                 || s.durationMs != sDurationMs || s.eisEnabled != sEisEnabled
+                || s.shootSteady60 != sShootSteady60
                 || s.x1 != sX1 || s.y1 != sY1 || s.x2 != sX2 || s.y2 != sY2
                 || !s.language.equals(sLanguage)
                 || s.watermarkCustom != sWatermarkCustom
@@ -739,6 +770,7 @@ public class Hook extends XposedModule {
         sX2 = s.x2;
         sY2 = s.y2;
         sEisEnabled = s.eisEnabled;
+        sShootSteady60 = s.shootSteady60;
         sLanguage = s.language;
         sWatermarkCustom = s.watermarkCustom;
         sWatermarkName = s.watermarkName;
@@ -751,6 +783,7 @@ public class Hook extends XposedModule {
             slog("settings applied: " + s.durationMs + "ms ("
                     + s.x1 + "," + s.y1 + "," + s.x2 + "," + s.y2
                     + ") preset=" + s.preset + " eis=" + s.eisEnabled
+                    + " ss60=" + s.shootSteady60
                     + " lang=" + s.language + " version=" + s.version
                     + " watermark=" + s.watermarkCustom + " name="
                     + s.watermarkName);
@@ -905,6 +938,12 @@ public class Hook extends XposedModule {
         return sEisEnabled;
     }
 
+    /** ShootSteady 60fps toggle from the settings (v1.12, default OFF). */
+    private static boolean isShootSteady60Enabled() {
+        maybeRefreshSettings();
+        return sShootSteady60;
+    }
+
     /** The glide easing from the settings; Linear on any failure. */
     private static TimeInterpolator getInterpolator() {
         maybeRefreshSettings();
@@ -976,6 +1015,12 @@ public class Hook extends XposedModule {
             hookP0(cl);
         } catch (Throwable t) {
             slog("p0 hook failed: " + t);
+        }
+        // v1.12: ShootSteady 60fps (experimental).
+        try {
+            hookV0P(cl);
+        } catch (Throwable t) {
+            slog("v0.p hook failed: " + t);
         }
         // v1.9: Video 1080p30 lens-switch gates.
         try {
@@ -2001,6 +2046,171 @@ public class Hook extends XposedModule {
                     return chain.proceed();
                 });
         slog("p0 hooked");
+    }
+
+    // ---- v1.12: ShootSteady 60fps (EXPERIMENTAL) ----
+    // ShootSteady is "super_eis" internally. Enabling it always drops
+    // the video to 30fps because c1.v0.p() (the video-profile builder)
+    // hard-codes the ShootSteady profile's fps range to 30-30 on the
+    // c1.s2$a QualityLimit (f905e=30 min fps, f904d=30 max fps — the
+    // toString reads "fps: (f905e - f904d)" and a(int) requires the
+    // fps to be within [f905e, f904d]). This after-hook widens ONLY
+    // the max fps to 60, so the range becomes 30-60 and a user-selected
+    // 60fps is permitted. Min fps stays 30 — never pinned 60-60.
+    //
+    // Gates (all must pass, otherwise the profile is untouched):
+    //  1. the ShootSteady-60fps toggle is ON in the settings;
+    //  2. f0.P(mode) confirms ShootSteady is actually on for this mode
+    //     (preferred) — or, if that reflective call fails, the profile
+    //     has the super-EIS field shape (min 30, max 30, sizes
+    //     1536/1792 — the f0.J branch also pins 30-30 but with size
+    //     1280, so it is NOT widened by the fallback);
+    //  3. the profile's max fps is currently 30 (i.e. it was pinned).
+    //
+    // Whether the HAL accepts 60fps in the ShootSteady crop mode is
+    // UNTESTED: it may record fine at 60, silently fall back to 30,
+    // or fail. Everything here is fail-soft — any reflection miss or
+    // error is logged and the stock profile is used untouched.
+
+    private void hookV0P(final ClassLoader cl) throws Throwable {
+        Class<?> v0Class = Class.forName(V0_CLASS, true, cl);
+        Class<?> s2aClass = Class.forName(S2A_CLASS, true, cl);
+        Class<?> cClass = Class.forName(C_CLASS, true, cl);
+        final Method p = v0Class.getDeclaredMethod("p", s2aClass,
+                ArrayList.class, int.class, cClass, int.class);
+        hook(p).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept(chain -> {
+                    Object result = chain.proceed(); // void method
+                    try {
+                        if (!isShootSteady60Enabled()) {
+                            return result;
+                        }
+                        Object limit = chain.getArg(0);
+                        if (limit == null) {
+                            return result;
+                        }
+                        int mode = ((Integer) chain.getArg(4)).intValue();
+                        widenShootSteadyFps(limit, mode, cl);
+                    } catch (Throwable t) {
+                        slog("v0.p ShootSteady60 failed: " + t);
+                    }
+                    return result;
+                });
+        slog("v0.p hooked (ShootSteady 60fps)");
+    }
+
+    /** f0.P(mode): true when ShootSteady (super EIS) is on for this
+     *  mode. Returns null when the reflective call fails (caller falls
+     *  back to the field-shape check). */
+    private static Boolean isShootSteadyOn(int mode, ClassLoader cl) {
+        try {
+            Class<?> f0Class = Class.forName(F0_CLASS, true, cl);
+            Method pMethod = f0Class.getDeclaredMethod("P", int.class);
+            pMethod.setAccessible(true);
+            Object r = pMethod.invoke(null, Integer.valueOf(mode));
+            if (r instanceof Boolean) {
+                return (Boolean) r;
+            }
+        } catch (Throwable t) {
+            slog("ShootSteady60: f0.P(" + mode + ") call failed (" + t
+                    + "), using field-shape fallback");
+        }
+        return null;
+    }
+
+    /** Widen a ShootSteady-pinned profile's max fps 30 -> 60 (min fps
+     *  stays 30). No-op unless the gates in hookV0P's comment pass. */
+    private static void widenShootSteadyFps(Object limit, int mode,
+                                            ClassLoader cl) {
+        Boolean ssOn = isShootSteadyOn(mode, cl);
+        try {
+            int maxFps = getIntField(limit, "f904d");
+            int minFps = getIntField(limit, "f905e");
+            if (maxFps != FPS_30) {
+                return; // not pinned to 30 — nothing to widen
+            }
+            boolean isSs;
+            if (ssOn != null) {
+                isSs = ssOn.booleanValue();
+            } else {
+                // f0.P unavailable: super-EIS branch shape only
+                // (sizes 1536/1792; the f0.J branch uses 1280).
+                int maxSize = getIntField(limit, "f902b");
+                int minSize = getIntField(limit, "f903c");
+                isSs = minFps == FPS_30 && minSize == 1536
+                        && (maxSize == 1536 || maxSize == 1792);
+            }
+            if (!isSs) {
+                return;
+            }
+            findField(limit.getClass(), "f904d").setInt(limit, FPS_60);
+            slog("ShootSteady60: widened fps " + minFps + "-" + maxFps
+                    + " -> " + minFps + "-" + FPS_60
+                    + " (mode " + mode + ", f0.P="
+                    + (ssOn == null ? "?" : ssOn) + ")");
+        } catch (NoSuchFieldException e) {
+            // v1.10/v1.11 lesson: the on-device build may have renamed
+            // the fields (R8 names shift between builds). Fall back to
+            // scanning the declared int fields (see below).
+            slog("ShootSteady60: field " + e.getMessage()
+                    + " missing on-device, trying field scan");
+            widenByFieldScan(limit, ssOn);
+        } catch (Throwable t) {
+            slog("ShootSteady60 widen failed: " + t);
+        }
+    }
+
+    /** Field-name fallback for widenShootSteadyFps(): the QualityLimit
+     *  has exactly four int fields (max size, min size, max fps, min
+     *  fps). In the ShootSteady branch the sizes are 1536/1792 and
+     *  BOTH fps fields are 30, so the only 30-valued int fields are
+     *  the fps pair. Widen the FIRST 30-valued one — declaration
+     *  order in the dex is max size, min size, max fps, min fps, so
+     *  the first 30 is the max fps (f904d). Requires exactly two
+     *  30-valued int fields and (when f0.P is unavailable) the
+     *  super-EIS size shape; otherwise the profile is left untouched.
+     *  The field name written to the log is the on-device (renamed)
+     *  one, so the next log proves which field was widened. */
+    private static void widenByFieldScan(Object limit, Boolean ssOn) {
+        try {
+            Field[] fields = limit.getClass().getDeclaredFields();
+            int count30 = 0;
+            boolean hasSsSize = false;
+            Field first30 = null;
+            for (Field f : fields) {
+                if (f.getType() != int.class) {
+                    continue;
+                }
+                f.setAccessible(true);
+                int v = f.getInt(limit);
+                if (v == 1536 || v == 1792) {
+                    hasSsSize = true;
+                }
+                if (v == FPS_30) {
+                    count30++;
+                    if (first30 == null) {
+                        first30 = f;
+                    }
+                }
+            }
+            if (ssOn != null && !ssOn.booleanValue()) {
+                return; // ShootSteady is off — not our profile
+            }
+            if (ssOn == null && !hasSsSize) {
+                return; // fallback needs the super-EIS size shape
+            }
+            if (count30 != 2 || first30 == null) {
+                slog("ShootSteady60 scan: unexpected shape (30s="
+                        + count30 + ", ssSize=" + hasSsSize
+                        + "), not widening");
+                return;
+            }
+            first30.setInt(limit, FPS_60);
+            slog("ShootSteady60 scan: widened field "
+                    + first30.getName() + " 30 -> 60");
+        } catch (Throwable t) {
+            slog("ShootSteady60 scan failed: " + t);
+        }
     }
 
     // ---- v1.9: Video 1080p30 lens-switch gates + recording pills + EIS safety net ----

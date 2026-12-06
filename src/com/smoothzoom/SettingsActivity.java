@@ -88,6 +88,12 @@ public class SettingsActivity extends Activity {
     private TextView eisLabel;
     private TextView eisToggle;
 
+    /** v1.12: ShootSteady 60fps (experimental) — toggle + warning note. */
+    private TextView ssHeader;
+    private TextView ssLabel;
+    private TextView ssToggle;
+    private TextView ssNote;
+
     private TextView langHeader;
     private TextView langIdPill;
     private TextView langEnPill;
@@ -250,7 +256,8 @@ public class SettingsActivity extends Activity {
                                 settings.x2, settings.y2, settings.preset,
                                 settings.eisEnabled, settings.language, 0L,
                                 settings.watermarkCustom,
-                                settings.watermarkName);
+                                settings.watermarkName,
+                                settings.shootSteady60);
                         updateSpeedLabel();
                     }
 
@@ -298,7 +305,8 @@ public class SettingsActivity extends Activity {
                                 SettingsStore.PRESET_CUSTOM,
                                 settings.eisEnabled, settings.language, 0L,
                                 settings.watermarkCustom,
-                                settings.watermarkName);
+                                settings.watermarkName,
+                                settings.shootSteady60);
                         refreshPresetHighlight();
                     }
 
@@ -442,11 +450,87 @@ public class SettingsActivity extends Activity {
                     settings.durationMs, settings.x1, settings.y1,
                     settings.x2, settings.y2, settings.preset,
                     !settings.eisEnabled, settings.language, 0L,
-                    settings.watermarkCustom, settings.watermarkName);
+                    settings.watermarkCustom, settings.watermarkName,
+                settings.shootSteady60);
             refreshEisToggle();
             persist();
         });
         eisRow.addView(eisToggle);
+
+        // ---- SHOOTSTEADY 60FPS (EKSPERIMENTAL) (v1.12) ----
+        // Forces ShootSteady (super EIS) to allow 60fps: the stock app
+        // hard-codes the ShootSteady profile's fps range to 30-30
+        // (c1.v0.p), so enabling ShootSteady always drops 1080p60 to
+        // 1080p30. The hook widens the range to 30-60. EXPERIMENTAL:
+        // the HAL may not support 60fps in the ShootSteady crop mode —
+        // it can fall back to 30fps, fail, or misbehave. Default OFF.
+        TextView ssHeader = new TextView(this);
+        this.ssHeader = ssHeader;
+        ssHeader.setText("SHOOTSTEADY 60FPS (EKSPERIMENTAL)");
+        ssHeader.setTextColor(GREY_TEXT);
+        ssHeader.setTextSize(14);
+        ssHeader.setTypeface(ssHeader.getTypeface(),
+                android.graphics.Typeface.BOLD);
+        ssHeader.setLetterSpacing(0.1f);
+        LinearLayout.LayoutParams ssHeaderLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        ssHeaderLp.topMargin = dpi(22);
+        ssHeader.setLayoutParams(ssHeaderLp);
+        panel.addView(ssHeader);
+
+        LinearLayout ssRow = new LinearLayout(this);
+        ssRow.setOrientation(LinearLayout.HORIZONTAL);
+        ssRow.setGravity(Gravity.CENTER_VERTICAL);
+        ssRow.setBackground(roundedBg(CARD_BG, 16));
+        int ssPad = dpi(14);
+        ssRow.setPadding(ssPad, ssPad, ssPad, ssPad);
+        LinearLayout.LayoutParams ssRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        ssRowLp.topMargin = dpi(10);
+        ssRow.setLayoutParams(ssRowLp);
+        panel.addView(ssRow);
+
+        TextView ssLabel = new TextView(this);
+        this.ssLabel = ssLabel;
+        ssLabel.setText("ShootSteady 60fps\n(eksperimental)");
+        ssLabel.setTextColor(Color.WHITE);
+        ssLabel.setTextSize(15);
+        LinearLayout.LayoutParams ssLabelLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        ssLabel.setLayoutParams(ssLabelLp);
+        ssRow.addView(ssLabel);
+
+        ssToggle = new TextView(this);
+        ssToggle.setTextSize(15);
+        ssToggle.setGravity(Gravity.CENTER);
+        ssToggle.setPadding(dpi(18), dpi(10), dpi(18), dpi(10));
+        ssToggle.setOnClickListener(v -> {
+            settings = new SettingsStore.Settings(
+                    settings.durationMs, settings.x1, settings.y1,
+                    settings.x2, settings.y2, settings.preset,
+                    settings.eisEnabled, settings.language, 0L,
+                    settings.watermarkCustom, settings.watermarkName,
+                    !settings.shootSteady60);
+            refreshSsToggle();
+            persist();
+        });
+        ssRow.addView(ssToggle);
+
+        TextView ssNote = new TextView(this);
+        this.ssNote = ssNote;
+        ssNote.setText("Eksperimental: paksa ShootSteady ke 60fps. "
+                + "Kalau HAL tidak support, video bisa balik ke 30fps "
+                + "atau gagal. Matikan kalau ada masalah.");
+        ssNote.setTextColor(GREY_TEXT);
+        ssNote.setTextSize(12);
+        LinearLayout.LayoutParams ssNoteLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        ssNoteLp.topMargin = dpi(8);
+        ssNote.setLayoutParams(ssNoteLp);
+        panel.addView(ssNote);
 
         // ---- BAHASA / LANGUAGE (v1.8) ----
         TextView langHeader = new TextView(this);
@@ -530,7 +614,8 @@ public class SettingsActivity extends Activity {
                     settings.durationMs, settings.x1, settings.y1,
                     settings.x2, settings.y2, settings.preset,
                     settings.eisEnabled, settings.language, 0L,
-                    !settings.watermarkCustom, settings.watermarkName);
+                    !settings.watermarkCustom, settings.watermarkName,
+                settings.shootSteady60);
             refreshWmToggle();
             persist();
         });
@@ -572,7 +657,8 @@ public class SettingsActivity extends Activity {
                             settings.durationMs, settings.x1, settings.y1,
                             settings.x2, settings.y2, settings.preset,
                             settings.eisEnabled, settings.language, 0L,
-                            settings.watermarkCustom, typed);
+                            settings.watermarkCustom, typed,
+                            settings.shootSteady60);
                 }
             }
         });
@@ -664,7 +750,8 @@ public class SettingsActivity extends Activity {
         settings = new SettingsStore.Settings(
                 settings.durationMs, c[0], c[1], c[2], c[3], preset,
                 settings.eisEnabled, settings.language, 0L,
-                settings.watermarkCustom, settings.watermarkName);
+                settings.watermarkCustom, settings.watermarkName,
+                settings.shootSteady60);
         graphView.setCurve(c[0], c[1], c[2], c[3]);
         refreshPresetHighlight();
         persist();
@@ -690,7 +777,8 @@ public class SettingsActivity extends Activity {
                 settings.durationMs, settings.x1, settings.y1,
                 settings.x2, settings.y2, settings.preset,
                 settings.eisEnabled, lang, 0L,
-                settings.watermarkCustom, settings.watermarkName);
+                settings.watermarkCustom, settings.watermarkName,
+                settings.shootSteady60);
         refreshLanguage();
         persist();
     }
@@ -750,6 +838,24 @@ public class SettingsActivity extends Activity {
             eisLabel.setText(L("Stabilisasi video 1080p60\n(lensa wide 1x)",
                     "Video stabilization 1080p60\n(wide lens 1x)"));
         }
+        if (ssHeader != null) {
+            ssHeader.setText(L("SHOOTSTEADY 60FPS (EKSPERIMENTAL)",
+                    "SHOOTSTEADY 60FPS (EXPERIMENTAL)"));
+        }
+        if (ssLabel != null) {
+            ssLabel.setText(L("ShootSteady 60fps\n(eksperimental)",
+                    "ShootSteady 60fps\n(experimental)"));
+        }
+        if (ssNote != null) {
+            ssNote.setText(L("Eksperimental: paksa ShootSteady ke 60fps. "
+                            + "Kalau HAL tidak support, video bisa balik ke "
+                            + "30fps atau gagal. Matikan kalau ada masalah.",
+                    "Experimental: force ShootSteady to 60fps. "
+                            + "If the HAL does not support it, video may "
+                            + "fall back to 30fps or fail. Turn it off if "
+                            + "anything goes wrong."));
+        }
+        refreshSsToggle();
         if (langHeader != null) {
             langHeader.setText(L("BAHASA", "LANGUAGE"));
         }
@@ -829,6 +935,7 @@ public class SettingsActivity extends Activity {
                 settings.x2, settings.y2);
         refreshPresetHighlight();
         refreshEisToggle();
+        refreshSsToggle();
         refreshWmToggle();
         if (wmNameInput != null
                 && !settings.watermarkName.equals(
@@ -850,6 +957,23 @@ public class SettingsActivity extends Activity {
             eisToggle.setText(L("MATI", "OFF"));
             eisToggle.setTextColor(GREY_TEXT);
             eisToggle.setBackground(roundedBgStroke(PILL_BG, 24, PILL_BORDER, 1));
+        }
+    }
+
+    /** ShootSteady 60fps toggle pill (v1.12): same NYALA/MATI style
+     *  as the EIS toggle. */
+    private void refreshSsToggle() {
+        if (ssToggle == null) {
+            return;
+        }
+        if (settings.shootSteady60) {
+            ssToggle.setText(L("NYALA", "ON"));
+            ssToggle.setTextColor(Color.WHITE);
+            ssToggle.setBackground(roundedBgStroke(PILL_BG, 24, BLUE, 2));
+        } else {
+            ssToggle.setText(L("MATI", "OFF"));
+            ssToggle.setTextColor(GREY_TEXT);
+            ssToggle.setBackground(roundedBgStroke(PILL_BG, 24, PILL_BORDER, 1));
         }
     }
 

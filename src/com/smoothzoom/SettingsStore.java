@@ -32,6 +32,8 @@ import java.nio.charset.StandardCharsets;
  *  - preset     : which preset the curve came from ("linear", "ease-in",
  *                 "ease-out", "ease-in-out", "gentle", "custom")
  *  - eisEnabled : EIS for 1080p 60fps video (default ON; v1.6)
+ *  - shootSteady60 : force ShootSteady (super EIS) to allow 60fps
+ *                 (default OFF, experimental; v1.12)
  *  - language   : settings UI + hook toast language, "id" (default) or
  *                 "en" (v1.8)
  */
@@ -48,6 +50,8 @@ public final class SettingsStore {
     public static final String KEY_Y2 = "bezier_y2";
     public static final String KEY_PRESET = "preset";
     public static final String KEY_EIS = "eis_1080p60";
+    /** ShootSteady 60fps (v1.12, experimental): off by default. */
+    public static final String KEY_SHOOTSTEADY60 = "shootsteady60";
     public static final String KEY_LANGUAGE = "language";
     /** Custom Leica watermark (v1.10): toggle + free-text device name. */
     public static final String KEY_WATERMARK_CUSTOM = "watermark_custom";
@@ -130,6 +134,8 @@ public final class SettingsStore {
         b.append(",\"y2\":").append(s.y2);
         b.append(",\"preset\":\"").append(jsonEscape(s.preset)).append('"');
         b.append(",\"eis_enabled\":").append(s.eisEnabled ? 1 : 0);
+        b.append(",\"shootsteady60\":")
+                .append(s.shootSteady60 ? 1 : 0);
         b.append(",\"language\":\"").append(jsonEscape(s.language)).append('"');
         b.append(",\"version\":").append(s.version);
         b.append(",\"watermark_custom\":")
@@ -181,6 +187,8 @@ public final class SettingsStore {
             String preset = jsonString(json, "preset", DEFAULT_PRESET);
             boolean eis = jsonLong(json, "eis_enabled",
                     DEFAULT_EIS_ENABLED ? 1 : 0) != 0;
+            boolean ss60 = jsonLong(json, "shootsteady60",
+                    DEFAULT_SHOOTSTEADY60 ? 1 : 0) != 0;
             String lang = jsonString(json, "language", DEFAULT_LANGUAGE);
             long version = jsonLong(json, "version", 0L);
             boolean wm = jsonLong(json, "watermark_custom",
@@ -188,7 +196,7 @@ public final class SettingsStore {
             String wmName = jsonString(json, "watermark_name",
                     DEFAULT_WATERMARK_NAME);
             return new Settings(ms, x1, y1, x2, y2, preset, eis, lang,
-                    version, wm, wmName);
+                    version, wm, wmName, ss60);
         } catch (Throwable ignored) {
             return null;
         }
@@ -394,6 +402,10 @@ public final class SettingsStore {
     /** EIS for 1080p 60fps video (v1.6): on by default. */
     public static final boolean DEFAULT_EIS_ENABLED = true;
 
+    /** ShootSteady 60fps (v1.12, experimental): OFF by default — the
+     *  HAL may not support 60fps in the ShootSteady crop mode. */
+    public static final boolean DEFAULT_SHOOTSTEADY60 = false;
+
     /** UI language (v1.8): "id" (Bahasa Indonesia, default) or "en". */
     public static final String LANG_ID = "id";
     public static final String LANG_EN = "en";
@@ -423,6 +435,8 @@ public final class SettingsStore {
         /** Custom Leica watermark (v1.10). */
         public final boolean watermarkCustom;
         public final String watermarkName;
+        /** ShootSteady 60fps (v1.12, experimental). */
+        public final boolean shootSteady60;
 
         public Settings(int durationMs, float x1, float y1,
                         float x2, float y2, String preset) {
@@ -455,6 +469,16 @@ public final class SettingsStore {
                         float x2, float y2, String preset,
                         boolean eisEnabled, String language, long version,
                         boolean watermarkCustom, String watermarkName) {
+            this(durationMs, x1, y1, x2, y2, preset, eisEnabled,
+                    language, version, watermarkCustom, watermarkName,
+                    DEFAULT_SHOOTSTEADY60);
+        }
+
+        public Settings(int durationMs, float x1, float y1,
+                        float x2, float y2, String preset,
+                        boolean eisEnabled, String language, long version,
+                        boolean watermarkCustom, String watermarkName,
+                        boolean shootSteady60) {
             this.durationMs = clampDuration(durationMs);
             this.x1 = clampX(x1);
             this.y1 = clampY(y1);
@@ -467,6 +491,7 @@ public final class SettingsStore {
             this.watermarkCustom = watermarkCustom;
             this.watermarkName = watermarkName == null
                     ? DEFAULT_WATERMARK_NAME : watermarkName;
+            this.shootSteady60 = shootSteady60;
         }
 
         public static Settings defaults() {
@@ -474,7 +499,8 @@ public final class SettingsStore {
                     DEFAULT_CURVE[0], DEFAULT_CURVE[1],
                     DEFAULT_CURVE[2], DEFAULT_CURVE[3], DEFAULT_PRESET,
                     DEFAULT_EIS_ENABLED, DEFAULT_LANGUAGE, 0L,
-                    DEFAULT_WATERMARK_CUSTOM, DEFAULT_WATERMARK_NAME);
+                    DEFAULT_WATERMARK_CUSTOM, DEFAULT_WATERMARK_NAME,
+                    DEFAULT_SHOOTSTEADY60);
         }
     }
 
@@ -548,8 +574,11 @@ public final class SettingsStore {
                     KEY_WATERMARK_CUSTOM, DEFAULT_WATERMARK_CUSTOM);
             String watermarkName = sp.getString(
                     KEY_WATERMARK_NAME, DEFAULT_WATERMARK_NAME);
+            boolean shootSteady60 = sp.getBoolean(
+                    KEY_SHOOTSTEADY60, DEFAULT_SHOOTSTEADY60);
             return new Settings(ms, x1, y1, x2, y2, preset, eisEnabled,
-                    language, version, watermarkCustom, watermarkName);
+                    language, version, watermarkCustom, watermarkName,
+                    shootSteady60);
         } catch (Throwable ignored) {
             return Settings.defaults();
         }
@@ -586,6 +615,7 @@ public final class SettingsStore {
                     .putLong(KEY_VERSION, version)
                     .putBoolean(KEY_WATERMARK_CUSTOM, s.watermarkCustom)
                     .putString(KEY_WATERMARK_NAME, s.watermarkName)
+                    .putBoolean(KEY_SHOOTSTEADY60, s.shootSteady60)
                     .commit();
             try {
                 ctx.getContentResolver().notifyChange(CONTENT_URI, null);
@@ -600,7 +630,8 @@ public final class SettingsStore {
             try {
                 Settings stamped = new Settings(s.durationMs, s.x1, s.y1,
                         s.x2, s.y2, s.preset, s.eisEnabled, s.language,
-                        version, s.watermarkCustom, s.watermarkName);
+                        version, s.watermarkCustom, s.watermarkName,
+                        s.shootSteady60);
                 sLastFileWrite = writeSettingsFile(ctx, stamped);
             } catch (Throwable ignored) {
             }

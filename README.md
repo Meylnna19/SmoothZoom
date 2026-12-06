@@ -1,10 +1,10 @@
 # SmoothZoom
 
-Modul LSPosed untuk **Xiaomi Mi Camera 6.0.001240.1 (HyperOS 3)** — bikin pindah lensa 0.6x ↔ 1x jadi animasi halus (glide), bukan loncat. Plus EIS di 1080p 60fps dan watermark Leica custom.
+Modul LSPosed untuk **Xiaomi Mi Camera 6.0.001240.1 (HyperOS 3)** — bikin pindah lensa 0.6x ↔ 1x jadi animasi halus (glide), bukan loncat. Plus EIS di 1080p 60fps, ShootSteady 60fps, dan watermark Leica custom.
 
 > **Catatan:** Ini di-upload apa adanya untuk arsip, bukan rilis resmi yang dipromosikan. Sudah dites jalan di Redmi Note 10 Pro (sweet) HyperOS 3 port. Hanya dijamin untuk Mi Camera **6.0.001240.1** — versi kamera lain kemungkinan besar tidak jalan karena hook-nya spesifik ke versi itu.
 
-LSPosed module for **Xiaomi Mi Camera 6.0.001240.1 (HyperOS 3)** — smooth animated 0.6x ↔ 1x lens switching instead of an instant jump. Plus EIS at 1080p 60fps and a custom Leica watermark.
+LSPosed module for **Xiaomi Mi Camera 6.0.001240.1 (HyperOS 3)** — smooth animated 0.6x ↔ 1x lens switching instead of an instant jump. Plus EIS at 1080p 60fps, ShootSteady at 60fps, and a custom Leica watermark.
 
 > **Note:** Uploaded as-is for archiving, not a promoted official release. Tested working on Redmi Note 10 Pro (sweet), HyperOS 3 port. Only guaranteed for Mi Camera **6.0.001240.1** — other camera versions most likely won't work, the hooks are version-specific.
 
@@ -13,6 +13,7 @@ LSPosed module for **Xiaomi Mi Camera 6.0.001240.1 (HyperOS 3)** — smooth anim
 - **Animasi zoom halus** — pencet pil 0.6x / 1x / 2x / 3.2x / 5x di mode Foto dan Video (saat tidak merekam) jadi glide ~300ms, bukan loncat.
 - **Kecepatan + kurva bisa diatur** — aplikasi pengaturan SmoothZoom: slider kecepatan (100–1000ms), grafik kurva cubic-bezier yang bisa di-drag, preset (Linear / Awal Lambat / Akhir Lambat / Halus Ganda / Lembut), tombol Terapkan, dan demo.
 - **EIS di 1080p 60fps** — paksa EIS nyala di Video 1080p60 (lensa wide saja), ada toggle di pengaturan (default ON). Hardware-nya sanggup, tapi stock Mi Camera mematikan EIS di 1080p60.
+- **ShootSteady 60fps** — paksa ShootSteady (super EIS) jalan di Video 1080p60, bukan mentok 30fps. Ada toggle di pengaturan (default OFF, eksperimental). Sudah dites jalan di Redmi Note 10 Pro: 1080x1920 @ 60fps dengan ShootSteady nyala.
 - **Blokir ultrawide di 1080p60** — lensa ultrawide (Sony IMX355) mentok di 1080p30, jadi pil 0.6x diblokir saat 1080p60.
 - **Watermark Leica custom** — ganti nama perangkat di watermark Leica, ketik bebas (nama muncul kalau watermark kamera diaktifkan di pengaturan kamera).
 - **UI biru ala Furina**, bahasa Indonesia + Inggris.
@@ -25,7 +26,7 @@ LSPosed module for **Xiaomi Mi Camera 6.0.001240.1 (HyperOS 3)** — smooth anim
 
 ## Instalasi / Install
 
-1. Download `SmoothZoom.apk` dari [Releases](../../releases) (v1.11).
+1. Download `SmoothZoom.apk` dari [Releases](../../releases) (v1.12).
 2. Uninstall versi SmoothZoom lama dulu (kalau ada).
 3. Install APK, aktifkan di LSPosed (scope `com.android.camera` sudah terisi), **reboot**.
 4. Buka aplikasi **SmoothZoom** sekali, tap **Terapkan** (ini menulis `settings.json` supaya pengaturan terbaca kamera; kalau diminta, beri izin "Akses semua file").
